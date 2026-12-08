@@ -12,6 +12,7 @@ Aplikasi web sederhana buat mahasiswa ngatur tugas kuliah: catat tugas per mata 
 - **Dashboard**: info semester dan tahun akademik, jumlah tugas, persentase tugas selesai, dan daftar tugas terdekat.
 - **Semua Tugas**: tambah, edit, hapus, tandai selesai, dan filter tugas.
 - **Deadline**: tugas diurutkan berdasarkan tanggal, dengan penanda *terlambat*, *hari ini*, dan *akan datang*.
+- **Admin**: akun ber-role admin bisa melihat daftar pengguna beserta jumlah tugasnya dan menghapus akun (butuh `admin_role.sql`).
 - **Responsif**: enak dipakai di laptop maupun HP.
 
 ## Tampilan
@@ -57,12 +58,14 @@ TaskMate/
 ├── config/
 │   ├── database.php         # koneksi database (bawaan untuk XAMPP)
 │   ├── config.example.php   # contoh pengaturan database untuk hosting
-│   └── auth.php             # session & helper login
+│   ├── auth.php             # session & helper login
+│   └── admin.php            # cek role admin, token CSRF, hapus akun
 ├── docs/screenshots/        # gambar untuk README
-├── index.php                # halaman utama (Dashboard, Semua Tugas, Deadline)
+├── index.php                # halaman utama (Dashboard, Semua Tugas, Deadline, Admin)
 ├── login.php, register.php, logout.php
 ├── forgot_password.php, reset_password.php
 ├── script.js, ui.js         # logika frontend
 ├── style.css                # tampilan
+├── admin_role.sql           # tambah kolom role + jadikan satu akun admin
 └── database.sql             # struktur tabel database
 ```

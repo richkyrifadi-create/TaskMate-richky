@@ -3,18 +3,40 @@ require 'config/database.php';
 require 'config/auth.php';
 require_login();
 require 'config/semester.php';
+require 'config/admin.php';
 
 $q=$pdo->prepare('SELECT name,semester,academic_year FROM users WHERE id=?');
 $q->execute([$_SESSION['user_id']]);
 $u=$q->fetch();
 if(!$u) { session_destroy(); header('Location:login.php'); exit; }
 
+$isAdmin=is_admin($pdo,(int)$_SESSION['user_id']);
 $allowed=['dashboard','tasks','deadlines'];
+if($isAdmin) $allowed[]='admin'; // halaman admin hanya terbuka untuk akun ber-role admin
 $page=$_GET['page']??'dashboard';
 if(!in_array($page,$allowed,true)) $page='dashboard';
 $initial=mb_strtoupper(mb_substr($u['name'],0,1));
-$titles=['dashboard'=>'Dashboard','tasks'=>'Semua Tugas','deadlines'=>'Deadline'];
-$descriptions=['dashboard'=>'Ringkasan aktivitas akademik dan produktivitasmu.','tasks'=>'Kelola seluruh tugas kuliahmu di satu tempat.','deadlines'=>'Pantau tenggat tugas dari yang paling dekat.'];
+$titles=['dashboard'=>'Dashboard','tasks'=>'Semua Tugas','deadlines'=>'Deadline','admin'=>'Admin'];
+$descriptions=['dashboard'=>'Ringkasan aktivitas akademik dan produktivitasmu.','tasks'=>'Kelola seluruh tugas kuliahmu di satu tempat.','deadlines'=>'Pantau tenggat tugas dari yang paling dekat.','admin'=>'Kelola akun pengguna TaskMate.'];
+
+if($page==='admin') {
+    // ---------- Hapus akun (POST + token CSRF), lalu redirect supaya refresh tidak mengirim ulang ----------
+    if($_SERVER['REQUEST_METHOD']==='POST') {
+        if(!csrf_valid($_POST['csrf']??null)) $_SESSION['flash']=['error','Sesi kedaluwarsa, silakan coba lagi.'];
+        else $_SESSION['flash']=admin_delete_user($pdo,(int)$_SESSION['user_id'],(int)($_POST['user_id']??0));
+        header('Location: index.php?page=admin'); exit;
+    }
+    $flash=$_SESSION['flash']??null; unset($_SESSION['flash']);
+    // Daftar user + jumlah tugas (total & selesai) dalam satu query.
+    $users=$pdo->query("SELECT u.id, u.name, u.email, u.role, u.semester, DATE_FORMAT(u.created_at,'%d-%m-%Y') joined,
+        COUNT(t.id) total, COALESCE(SUM(t.completed),0) done
+        FROM users u LEFT JOIN tasks t ON t.user_id = u.id
+        GROUP BY u.id, u.name, u.email, u.role, u.semester, u.created_at
+        ORDER BY u.role = 'admin' DESC, u.name ASC")->fetchAll();
+    $totalUsers=count($users);
+    $totalTasks=array_sum(array_column($users,'total'));
+    $totalAdmins=count(array_filter($users,fn($r)=>$r['role']==='admin'));
+}
 
 if($page==='tasks') {
     // ---------- Sorting + paging (gaya Larry Ullman) ----------
@@ -105,12 +127,14 @@ if($page==='tasks') {
   <a href="index.php?page=dashboard" class="nav-link <?=$page==='dashboard'?'active':''?>"><iconify-icon icon="solar:widget-5-linear" aria-hidden="true"></iconify-icon><span>Dashboard</span></a>
   <a href="index.php?page=tasks" class="nav-link <?=$page==='tasks'?'active':''?>"><iconify-icon icon="solar:checklist-minimalistic-linear" aria-hidden="true"></iconify-icon><span>Semua Tugas</span></a>
   <a href="index.php?page=deadlines" class="nav-link <?=$page==='deadlines'?'active':''?>"><iconify-icon icon="solar:calendar-mark-linear" aria-hidden="true"></iconify-icon><span>Deadline</span></a>
-  <div class="sidebar-bottom"><div class="avatar"><?=htmlspecialchars($initial)?></div><div><strong><?=htmlspecialchars($u['name'])?></strong><p>Student Account</p><a class="logout-link" href="logout.php"><iconify-icon icon="solar:logout-2-linear" aria-hidden="true"></iconify-icon>Keluar</a></div></div>
+  <?php if($isAdmin): ?><a href="index.php?page=admin" class="nav-link <?=$page==='admin'?'active':''?>"><iconify-icon icon="solar:shield-user-linear" aria-hidden="true"></iconify-icon><span>Admin</span></a><?php endif; ?>
+  <div class="sidebar-bottom"><div class="avatar"><?=htmlspecialchars($initial)?></div><div><strong><?=htmlspecialchars($u['name'])?></strong><p><?=$isAdmin?'Admin':'Student Account'?></p><a class="logout-link" href="logout.php"><iconify-icon icon="solar:logout-2-linear" aria-hidden="true"></iconify-icon>Keluar</a></div></div>
 </div></aside>
 <nav class="mobile-nav" aria-label="Navigasi">
   <a href="index.php?page=dashboard" class="<?=$page==='dashboard'?'active':''?>"><iconify-icon icon="solar:widget-5-linear" aria-hidden="true"></iconify-icon>Dashboard</a>
   <a href="index.php?page=tasks" class="<?=$page==='tasks'?'active':''?>"><iconify-icon icon="solar:checklist-minimalistic-linear" aria-hidden="true"></iconify-icon>Tugas</a>
   <a href="index.php?page=deadlines" class="<?=$page==='deadlines'?'active':''?>"><iconify-icon icon="solar:calendar-mark-linear" aria-hidden="true"></iconify-icon>Deadline</a>
+  <?php if($isAdmin): ?><a href="index.php?page=admin" class="<?=$page==='admin'?'active':''?>"><iconify-icon icon="solar:shield-user-linear" aria-hidden="true"></iconify-icon>Admin</a><?php endif; ?>
   <a href="logout.php" class="logout"><iconify-icon icon="solar:logout-2-linear" aria-hidden="true"></iconify-icon>Keluar</a>
 </nav>
 <main class="main">
@@ -204,6 +228,39 @@ if($page==='tasks') {
 <?php endif; ?>
 </div>
 <?php endif; ?>
+</section>
+
+<?php elseif($page==='admin'): ?>
+<section class="stats">
+<article class="stat-card grad-border reveal"><div class="stat-top"><span>Total Akun</span><span class="stat-icon purple"><iconify-icon icon="solar:users-group-rounded-linear"></iconify-icon></span></div><strong><?=$totalUsers?></strong><p>Semua pengguna terdaftar</p></article>
+<article class="stat-card grad-border reveal"><div class="stat-top"><span>Total Tugas</span><span class="stat-icon orange"><iconify-icon icon="solar:documents-linear"></iconify-icon></span></div><strong><?=$totalTasks?></strong><p>Tugas dari semua pengguna</p></article>
+<article class="stat-card grad-border reveal"><div class="stat-top"><span>Admin</span><span class="stat-icon green"><iconify-icon icon="solar:shield-user-linear"></iconify-icon></span></div><strong><?=$totalAdmins?></strong><p>Akun dengan akses admin</p></article>
+</section>
+<section class="task-panel page-panel grad-border reveal">
+<div class="section-heading"><div><h2 class="split">Daftar Pengguna</h2><p>Lihat semua akun dan jumlah tugasnya. Menghapus akun ikut menghapus semua tugasnya.</p></div></div>
+<?php if($flash): ?><p class="<?=$flash[0]==='success'?'success-message':'error'?>" role="status"><?=htmlspecialchars($flash[1])?></p><?php endif; ?>
+<div class="table-wrap">
+<table class="task-table admin-table">
+<thead><tr><th scope="col">Nama</th><th scope="col">Email</th><th scope="col">Semester</th><th scope="col">Tugas</th><th scope="col">Bergabung</th><th scope="col" class="col-actions"><span class="sr-only">Aksi</span></th></tr></thead>
+<tbody>
+<?php foreach($users as $r): $self=(int)$r['id']===(int)$_SESSION['user_id']; $adm=$r['role']==='admin'; ?>
+<tr class="admin-row">
+<td class="col-title" data-label="Nama"><strong><?=htmlspecialchars($r['name'])?></strong><?php if($adm): ?> <span class="status-tag done">Admin</span><?php endif; ?><?php if($self): ?> <span class="category-tag">Kamu</span><?php endif; ?></td>
+<td data-label="Email" class="col-email"><?=htmlspecialchars($r['email'])?></td>
+<td data-label="Semester">Semester <?=(int)$r['semester']?></td>
+<td data-label="Tugas"><?=(int)$r['total']?> tugas <span class="muted-note">(<?=(int)$r['done']?> selesai)</span></td>
+<td data-label="Bergabung"><?=htmlspecialchars($r['joined'])?></td>
+<td class="col-actions"><?php if(!$self && !$adm): ?>
+<form method="post" action="index.php?page=admin" class="admin-delete" data-name="<?=htmlspecialchars($r['name'])?>" onsubmit="return confirm('Hapus akun ' + this.dataset.name + ' beserta semua tugasnya? Tindakan ini tidak bisa dibatalkan.')">
+<input type="hidden" name="csrf" value="<?=htmlspecialchars(csrf_token())?>"><input type="hidden" name="user_id" value="<?=(int)$r['id']?>">
+<button type="submit" class="delete-btn" aria-label="Hapus akun <?=htmlspecialchars($r['name'])?>"><iconify-icon icon="solar:trash-bin-minimalistic-linear" aria-hidden="true"></iconify-icon></button>
+</form>
+<?php else: ?><span class="muted-note">—</span><?php endif; ?></td>
+</tr>
+<?php endforeach; ?>
+</tbody>
+</table>
+</div>
 </section>
 
 <?php else: ?>

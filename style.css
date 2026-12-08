@@ -235,6 +235,11 @@ footer{text-align:center;color:var(--soft);font-size:11.5px;padding:28px 0 6px}
 .dev-reset-box small{display:block;color:var(--soft);font-size:11px;margin-top:8px}
 .auth-button-link{display:flex;text-align:center;text-decoration:none;margin-top:15px;color:#F2EEE5!important}
 
+/* ---------- halaman admin ---------- */
+.muted-note{color:var(--soft);font-size:12px}
+.admin-table .col-email{color:var(--muted);overflow-wrap:anywhere}
+.admin-table .col-title .status-tag,.admin-table .col-title .category-tag{margin-left:4px;font-size:10.5px}
+.admin-delete{margin:0;display:flex;justify-content:flex-end}
 /* ---------- responsif ---------- */
 @media (max-width:1100px){
   .app{grid-template-columns:220px minmax(0,1fr)}
@@ -294,4 +299,12 @@ footer{text-align:center;color:var(--soft);font-size:11.5px;padding:28px 0 6px}
   .pager-bar{flex-direction:column;align-items:flex-start}
   .auth-card{padding:30px 24px}
   .auth-card h1{font-size:34px}
+}
+/* halaman admin di HP: tiap user jadi kartu (ditaruh paling akhir supaya menang dari aturan tabel tugas) */
+@media (max-width:520px){
+  .task-table.admin-table thead{display:none}
+  .admin-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;border:1px solid var(--line);border-radius:18px;padding:14px 14px;background:rgba(255,253,248,.6)}
+  .task-table.admin-table td:not(.col-actions){grid-column:1}
+  .task-table.admin-table td.col-actions{grid-column:2;grid-row:1/span 5;align-self:center}
+  .task-table.admin-table td[data-label="Bergabung"]::before{content:"Bergabung ";color:var(--soft)}
 }
